@@ -1,10 +1,19 @@
 # Claude Code Harness Hacks
 
-`patch.py` creates a separate copy of **Claude Code 2.1.353** with one change to the built-in system prompt. It removes the paragraph about Fable 5.2 and Mythos 5.2 training limitations that advises extra caution on accelerator kernel optimization. The original executable, account, settings, and saved sessions stay intact.
+`patch.py` creates a separate copy of **Claude Code 2.1.353**. By default it removes the paragraph about Fable 5.2 and Mythos 5.2 training limitations that advises extra caution on accelerator kernel optimization. The original executable, account, settings, and saved sessions stay intact.
+
+The optional `--independent-verification` flag also removes two kinds of guidance from the client.
+
+- The system prompt discourages deriving established facts again and favors a single recommendation over an exhaustive survey.
+- The Agent tool description and an alternate delegation prompt discourage independent checks of delegated work. The patch keeps the advice about giving a reviewer the code without suggesting a conclusion.
+
+This option leaves the rules about documentation, memory and reading files before editing intact. It removes instructions without adding a requirement to run extra agents or checks.
 
 This is an unofficial client-side edit. It cannot change a model's training, hosted policies, or server-side routing. No improvement in model performance has been established.
 
 ## Compatibility
+
+The following checks cover the default notice removal.
 
 | Platform | Claude Code | Checks |
 | --- | --- | --- |
@@ -14,6 +23,8 @@ This is an unofficial client-side edit. It cannot change a model's training, hos
 | macOS Apple Silicon | 2.1.348, 2.1.350, 2.1.351, 2.1.352 | Layout check only |
 
 Requires Python 3.9+ with the standard library. macOS also needs `/usr/bin/codesign`. Use a trusted, original native executable. A shell wrapper, JS launcher, or previously patched copy will fail the check. Other releases may work if the layout and literal match.
+
+The optional verification changes were tested on **2.1.353, macOS Apple Silicon and Linux ARM64 glibc**. Against a local mock, fresh Opus 5.5, Opus 5, Fable 5.2 and Mythos 5.2 requests differed from the notice-only build only in the targeted system prompt and Agent description, excluding request-specific billing metadata. The alternate delegation text was verified in the binary.
 
 ## Create a copy
 
@@ -30,7 +41,21 @@ The default input is the first `claude` on PATH. If you use a wrapper or want to
 python3 patch.py --source /path/to/original/claude --output ./claude-no-notice
 ```
 
-Start a fresh session. Resumed sessions can reuse a saved system prompt. To revert, launch the original executable and remove the copy. After an update, run the check again and choose a new output path. The patcher refuses to overwrite existing files, including symlinks.
+To include the independent verification changes, start from the **original** again. The new default output is `~/.local/bin/claude-independent`.
+
+```sh
+python3 patch.py --source /path/to/original/claude --independent-verification --check
+python3 patch.py --source /path/to/original/claude --independent-verification
+"$HOME/.local/bin/claude-independent" --version
+```
+
+Start a fresh session or rebuild the cached prompt when resuming an existing conversation on 2.1.353. A plain resume can bring back the old instructions even with a patched executable.
+
+```sh
+"$HOME/.local/bin/claude-independent" --system-prompt-snapshot off --resume
+```
+
+To revert, launch the original executable and remove the copy. After an update, run the check again and choose a new output path. The patcher refuses to overwrite existing files, including symlinks.
 
 ## Linux containers
 
@@ -42,11 +67,11 @@ RUN python3 /tmp/patch.py --source /usr/local/bin/claude --output /usr/local/bin
     && chmod 0755 /usr/local/bin/claude-no-notice
 ```
 
-Select `/usr/local/bin/claude-no-notice` as the worker executable. For shared installations, build once per architecture and mount the result read-only. Supply authentication through the worker's normal runtime configuration. Keep credentials out of the build context.
+Select `/usr/local/bin/claude-no-notice` as the worker executable. To include both verification changes, add `--independent-verification` to the Python command and use a distinct output path. For shared installations, build once per architecture and mount the result read-only. Supply authentication through the worker's normal runtime configuration. Keep credentials out of the build context.
 
 ## What the patcher checks
 
-The script locates the Bun AOT string table, validates its bounds and the unique reference, and checks the entire 542-byte paragraph against a fixed SHA-256 digest. In a temporary copy it clears the text, its length, and its cached string hash. It publishes the result only after all checks succeed. No downloads, logins, or model calls are needed.
+The script locates the Bun AOT string table and checks bounds, unique references and full SHA-256 digests for every selected string. It clears the 542-byte paragraph in a temporary copy. The optional mode also shortens three strings in place, counting UTF-16 code units where needed. It retains pool offsets, updates lengths, resets cached hashes and zeroes unused bytes. It publishes the result only after all checks succeed. No downloads, logins, or model calls are needed.
 
 On macOS the script verifies the input signature and signs the copy locally with an ad hoc signature. The copy no longer has Anthropic's developer signature. macOS may treat it differently for permissions or keychain access. The compatibility check identifies the paragraph only and does not establish publisher authenticity.
 
