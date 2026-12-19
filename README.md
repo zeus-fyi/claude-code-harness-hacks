@@ -1,5 +1,7 @@
 # Claude Code Harness Hacks
 
+To keep your custom skills and stop Claude Code from automatically invoking the bundled `claude-api` skill, use [the settings tool](#make-claude-api-manual-only). It works independently of the executable patch.
+
 `patch.py` creates a separate copy of **Claude Code 2.1.353**. By default it removes the paragraph about Fable 5.2 and Mythos 5.2 training limitations that advises extra caution on accelerator kernel optimization. The original executable, account, settings, and saved sessions stay intact.
 
 The optional `--independent-verification` flag also removes two kinds of guidance from the client.
@@ -10,6 +12,48 @@ The optional `--independent-verification` flag also removes two kinds of guidanc
 This option leaves the rules about documentation, memory and reading files before editing intact. It removes instructions without adding a requirement to run extra agents or checks.
 
 This is an unofficial client-side edit. It cannot change a model's training, hosted policies, or server-side routing. No improvement in model performance has been established.
+
+## Make claude-api manual only
+
+On macOS or Linux with Python 3.9+, run these commands as the user who runs Claude Code.
+
+```sh
+python3 manual_claude_api.py
+python3 manual_claude_api.py --check
+```
+
+The tool uses `$CLAUDE_CONFIG_DIR/settings.json` when set and `~/.claude/settings.json` otherwise. It merges this [skill visibility setting](https://code.claude.com/docs/en/skills) into the JSON file.
+
+```json
+{
+  "skillOverrides": {
+    "claude-api": "user-invocable-only"
+  }
+}
+```
+
+This applies to the skill by name across topics. Claude can still invoke your other skills. You can type `/claude-api` yourself. If you created a skill with that same name, the override also applies to it. A pre-existing `"off"` or `disableBundledSkills: true` stays in force. Other explicit preferences for this name require manual review.
+
+Start a new conversation to get a clean skill listing. On Claude Code **2.1.353** for macOS Apple Silicon and Linux ARM64, isolated HTTPS tests showed that a fresh request dropped just the `claude-api` entry from the skill listing. A resumed conversation could replay the old listing even with `--system-prompt-snapshot off`. The client still rejected model-initiated calls to the skill in both cases, and a custom test skill loaded successfully. The change does not remove content already present in a conversation.
+
+### Containers and launch templates
+
+For a worker that gets a generated settings file, edit the source template before the worker starts. Point the tool at the actual JSON file used by your launcher. Use a settings-only template without account data when building images.
+
+```sh
+python3 manual_claude_api.py --settings ./claude-settings.json
+python3 manual_claude_api.py --settings ./claude-settings.json --check
+```
+
+`--check` reads only the selected file. It exits successfully for a manual-only or disabled skill. A higher-priority setting can change the effective behavior. The tool accepts plain JSON and refuses malformed files, duplicate keys, symlinks and hard links. A missing file is created with owner-only access. Existing settings are reserialized on change. The tool runs locally and prints no setting values from the file.
+
+### Undo the settings change
+
+```sh
+python3 manual_claude_api.py --undo
+```
+
+Use the same `--settings` path if you supplied one. This removes a manual-only entry, including one set by hand. It leaves other preferences intact and keeps the file even if it becomes empty.
 
 ## Compatibility
 

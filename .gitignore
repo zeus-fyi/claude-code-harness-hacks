@@ -6,3 +6,6 @@ __pycache__/
 /claude-no-notice
 *.exe
 *.tgz
+/claude-independent
+/claude-settings.json
+/.claude/
